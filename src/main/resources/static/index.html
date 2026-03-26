@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Chat WebSocket</title>
+
+    <!-- Bibliothèque SockJS : permet la connexion WebSocket avec fallback -->
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client/dist/sockjs.min.js"></script>
+    <!-- Bibliothèque STOMP : protocole de messagerie par-dessus WebSocket -->
+    <script src="https://cdn.jsdelivr.net/npm/stompjs/lib/stomp.min.js"></script>
+
+    <!-- Style de la page -->
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 600px; margin: 50px auto; }
+        #messages { border: 1px solid #ccc; height: 300px; overflow-y: scroll; padding: 10px; margin-bottom: 10px; }
+        .message { margin-bottom: 5px; }
+        .sender { font-weight: bold; color: #2196F3; }
+        .time { color: #999; font-size: 12px; }
+        input { padding: 8px; margin-right: 5px; }
+        button { padding: 8px 16px; background: #2196F3; color: white; border: none; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<h2>Chat WebSocket</h2>
+
+<!-- Champ pour entrer le nom + bouton de connexion -->
+<div>
+    <input type="text" id="sender" placeholder="Ton nom">
+    <button onclick="connect()">Se connecter</button>
+</div>
+<br>
+
+<!-- Zone où les messages s'affichent -->
+<div id="messages"></div>
+
+<!-- Champ pour écrire un message + bouton envoyer (ou touche Entrée) -->
+<div>
+    <input type="text" id="content" placeholder="Ton message" onkeypress="if(event.key==='Enter') sendMessage()">
+    <button onclick="sendMessage()">Envoyer</button>
+</div>
+
+<script>
+    // Variable globale pour le client STOMP
+    var stompClient = null;
+
+    // Fonction de connexion au WebSocket
+    function connect() {
+        // Se connecte à l'endpoint /ws défini dans WebSocketConfig
+        var socket = new SockJS('/ws');
+        // Crée un client STOMP par-dessus la connexion SockJS
+        stompClient = Stomp.over(socket);
+        // Une fois connecté...
+        stompClient.connect({}, function () {
+            // S'abonne au canal /topic/chat (défini dans @SendTo du contrôleur)
+            stompClient.subscribe('/topic/chat', function (response) {
+                // Transforme le JSON reçu en objet JavaScript
+                var msg = JSON.parse(response.body);
+                // Affiche le message dans la page
+                showMessage(msg);
+            });
+        });
+    }
+
+    // Fonction d'envoi de message
+    function sendMessage() {
+        // Récupère le nom et le contenu du message
+        var sender = document.getElementById('sender').value;
+        var content = document.getElementById('content').value;
+        // Vérifie que les deux champs sont remplis
+        if (sender && content) {
+            // Envoie le message en JSON vers /app/send → arrive au ChatController
+            stompClient.send("/app/send", {}, JSON.stringify({
+                sender: sender,
+                content: content
+            }));
+            // Vide le champ de message après l'envoi
+            document.getElementById('content').value = '';
+        }
+    }
+
+    // Fonction d'affichage d'un message dans la page
+    function showMessage(msg) {
+        var div = document.getElementById('messages');
+        // Ajoute le message en HTML (nom, heure, contenu)
+        div.innerHTML += '<div class="message"><span class="sender">' + msg.sender + '</span> <span class="time">[' + msg.time + ']</span>: ' + msg.content + '</div>';
+        // Scroll automatiquement vers le bas pour voir le dernier message
+        div.scrollTop = div.scrollHeight;
+    }
+</script>
+
+</body>
+</html>
